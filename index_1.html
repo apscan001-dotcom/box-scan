@@ -212,8 +212,8 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
         <input id="qtyInput" type="number" value="1" inputmode="numeric" autocomplete="off" min="1" />
       </div>
       <div class="field" style="flex:2;">
-        <label>Expiry (optional)</label>
-        <input id="expInput" type="date" autocomplete="off" />
+        <label>Expiry (optional) DD/MM/YYYY</label>
+        <input id="expInput" type="text" inputmode="numeric" maxlength="10" placeholder="DDMMYYYY" autocomplete="off" />
       </div>
     </div>
 
@@ -389,7 +389,16 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
 
   // Expiry
   const EXP_MONTHS=7;
-  function normalizeExpiry(raw){const s=String(raw||"").trim();if(!s)return"";const m=s.match(/^(\d{4})[\/\-]?(\d{1,2})[\/\-]?(\d{1,2})$/);if(m)return`${m[1]}-${String(m[2]).padStart(2,"0")}-${String(m[3]).padStart(2,"0")}`;return s;}
+  // Typed expiry (day-month-year) -> "YYYY-MM-DD". "" if blank, null if not a real date.
+  function normalizeExpiry(raw){
+    const s=String(raw||"").trim();if(!s)return"";
+    const m=s.match(/^(\d{2})(\d{2})(\d{4}|\d{2})$/)||s.match(/^(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{4}|\d{2})$/);
+    if(!m)return null;
+    const day=+m[1],mon=+m[2],year=m[3].length===2?2000+Number(m[3]):+m[3];
+    const d=new Date(Date.UTC(year,mon-1,day));
+    if(year<2000||d.getUTCFullYear()!==year||d.getUTCMonth()!==mon-1||d.getUTCDate()!==day)return null;
+    return`${year}-${String(mon).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+  }
   function parseExp(raw){const s=String(raw||"").trim();if(!s)return null;const m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);if(m){const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));if(!isNaN(d))return d;}const d2=new Date(s);return isNaN(d2)?null:d2;}
   function isExpirySoon(exp){const d=parseExp(exp);if(!d)return false;const t=new Date();const lim=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+EXP_MONTHS,t.getUTCDate()));return d<=lim;}
   function makeKey(sku,exp){return`${sku}@@${exp}`;}
@@ -500,6 +509,7 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
     if(isBoxId(code)){const nb=toBoxId(code);currentBox=nb;ensureBox(nb);currentBoxPill.textContent=nb;currentBoxBanner.textContent=nb;setStatus(`Switched to ${nb}`);render();saveLocal();return;}
     const mapped=mapToSkuAndName(code);
     const expiry=normalizeExpiry(expInput?.value);
+    if(expiry===null){setStatus("❌ Invalid expiry (DDMMYYYY)","warn");expInput.focus();return;}
     if(expiryRequiredSku.has(mapped.sku)&&!expiry){setStatus(`❌ Expiry required for ${mapped.sku}`,"warn");expInput.focus();return;}
     const key=makeKey(mapped.sku,expiry);
     const suffix=mapped.mappedFrom?` (from ${mapped.mappedFrom})`:"";
@@ -720,6 +730,7 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
     const raw=codeInput.value.trim(),qty=Number(qtyInput.value||"1");
     if(!raw){setStatus("Scan or enter item code","warn");codeInput.focus();return;}
     if(!Number.isFinite(qty)||qty<=0){setStatus("Qty must be ≥ 1","warn");qtyInput.focus();return;}
+    if(expInput&&normalizeExpiry(expInput.value)===null){setStatus("❌ Invalid expiry (DDMMYYYY)","warn");expInput.focus();expInput.select();return;}
     addItem(raw,qty);
     codeInput.value="";qtyInput.value="1";if(expInput)expInput.value="";
     codeInput.focus();
@@ -728,6 +739,8 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
   codeInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();handleAdd();}});
   qtyInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();handleAdd();}});
   if(expInput)expInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();handleAdd();}});
+  // Show the typed digits as DD/MM/YYYY when leaving the field
+  if(expInput)expInput.addEventListener("blur",()=>{const v=normalizeExpiry(expInput.value);if(v)expInput.value=v.split("-").reverse().join("/");});
   undoBtn.addEventListener("click",undo);
   finishBoxBtn.addEventListener("click",finishBox);
   backBtn.addEventListener("click",()=>{currentBox=null;setMode("BOX");});
