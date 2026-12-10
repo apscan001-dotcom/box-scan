@@ -212,7 +212,7 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
         <input id="qtyInput" type="number" value="1" inputmode="numeric" autocomplete="off" min="1" />
       </div>
       <div class="field" style="flex:2;">
-        <label>Expiry (optional) DD/MM/YYYY</label>
+        <label>Expiry (optional) DD-MM-YYYY</label>
         <input id="expInput" type="text" inputmode="numeric" maxlength="10" placeholder="DDMMYYYY" autocomplete="off" />
       </div>
     </div>
@@ -399,6 +399,8 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
     if(year<2000||d.getUTCFullYear()!==year||d.getUTCMonth()!==mon-1||d.getUTCDate()!==day)return null;
     return`${year}-${String(mon).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
   }
+  // Screen display only: "YYYY-MM-DD" -> "DD-MM-YYYY" (saved data and exports keep YYYY-MM-DD)
+  function showExp(exp){return String(exp||"").replace(/(\d{4})-(\d{2})-(\d{2})$/,"$3-$2-$1");}
   function parseExp(raw){const s=String(raw||"").trim();if(!s)return null;const m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);if(m){const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));if(!isNaN(d))return d;}const d2=new Date(s);return isNaN(d2)?null:d2;}
   function isExpirySoon(exp){const d=parseExp(exp);if(!d)return false;const t=new Date();const lim=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+EXP_MONTHS,t.getUTCDate()));return d<=lim;}
   function makeKey(sku,exp){return`${sku}@@${exp}`;}
@@ -498,7 +500,7 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
     XLSX.writeFile(wb,"sku_master.xlsx");
     setStatus(`SKU master downloaded (${nameBySku.size} items)`);
   }
-  function deleteItem(boxId,key){if(!data[boxId]?.[key])return;if(!confirm(`Delete?\n${boxId} / ${key}`))return;delete data[boxId][key];if(!Object.keys(data[boxId]).length){delete data[boxId];if(currentBox===boxId)currentBox=null;}setStatus("Deleted");render();saveLocal();}
+  function deleteItem(boxId,key){if(!data[boxId]?.[key])return;if(!confirm(`Delete?\n${boxId} / ${showExp(key)}`))return;delete data[boxId][key];if(!Object.keys(data[boxId]).length){delete data[boxId];if(currentBox===boxId)currentBox=null;}setStatus("Deleted");render();saveLocal();}
 
   function addItemToBox(boxId,key,qty){ensureBox(boxId);data[boxId][key]=(data[boxId][key]||0)+qty;history.push({boxId,code:key,qty});}
 
@@ -514,7 +516,7 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
     const key=makeKey(mapped.sku,expiry);
     const suffix=mapped.mappedFrom?` (from ${mapped.mappedFrom})`:"";
     const nInfo=mapped.name?` / ${mapped.name}`:"";
-    const eInfo=expiry?` exp:${expiry}`:"";
+    const eInfo=expiry?` exp:${showExp(expiry)}`:"";
     if(bulkToggle.checked){
       const range=getBulkRange();
       if(!range){setStatus("❌ Invalid box range","warn");bulkFrom.focus();return;}
@@ -531,7 +533,7 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
   }
 
   let confirmEmptyBox=false;
-  function undo(){const last=history.pop();if(!last){setStatus("Nothing to undo","warn");return;}const{boxId,code,qty}=last;if(data[boxId]?.[code]){data[boxId][code]-=qty;if(data[boxId][code]<=0)delete data[boxId][code];if(!Object.keys(data[boxId]).length)delete data[boxId];}setStatus(`Undone: ${code} ×${qty}`);render();saveLocal();}
+  function undo(){const last=history.pop();if(!last){setStatus("Nothing to undo","warn");return;}const{boxId,code,qty}=last;if(data[boxId]?.[code]){data[boxId][code]-=qty;if(data[boxId][code]<=0)delete data[boxId][code];if(!Object.keys(data[boxId]).length)delete data[boxId];}setStatus(`Undone: ${showExp(code)} ×${qty}`);render();saveLocal();}
   function finishBox(){if(!currentBox){setStatus("No box selected","warn");return;}const items=data[currentBox]?Object.keys(data[currentBox]).length:0;if(items===0&&!confirmEmptyBox){confirmEmptyBox=true;setStatus(`⚠️ ${currentBox} is empty — press again to confirm`,"warn");return;}confirmEmptyBox=false;setStatus(`Done: ${currentBox}`);currentBox=null;boxNoInput.value="";setMode("BOX");saveLocal();}
 
   function render(){
@@ -540,7 +542,7 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
       const entries=Object.entries(data[currentBox]||{});
       entries.sort((a,b)=>{const A=splitKey(a[0]),B=splitKey(b[0]);return(A.sku+"\0"+A.expiry).localeCompare(B.sku+"\0"+B.expiry);});
       if(!entries.length){boxTable.innerHTML=`<tr><td colspan="5" style="color:#94a3b8;text-align:center;padding:16px;">(empty)</td></tr>`;}
-      else for(const[k,qty]of entries){const{sku,expiry}=splitKey(k);const tr=document.createElement("tr");if(expiry&&isExpirySoon(expiry))tr.classList.add("expiry-soon");tr.innerHTML=`<td>${esc(sku)}</td><td>${esc(expiry)}</td><td style="max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(nameBySku.get(sku)||"")}</td><td><b>${qty}</b></td><td><button class="btn btn-danger btn-sm" onclick="deleteItem('${esc(currentBox)}','${esc(k)}')">✕</button></td>`;boxTable.appendChild(tr);}
+      else for(const[k,qty]of entries){const{sku,expiry}=splitKey(k);const tr=document.createElement("tr");if(expiry&&isExpirySoon(expiry))tr.classList.add("expiry-soon");tr.innerHTML=`<td>${esc(sku)}</td><td>${esc(showExp(expiry))}</td><td style="max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(nameBySku.get(sku)||"")}</td><td><b>${qty}</b></td><td><button class="btn btn-danger btn-sm" onclick="deleteItem('${esc(currentBox)}','${esc(k)}')">✕</button></td>`;boxTable.appendChild(tr);}
     } else boxTable.innerHTML=`<tr><td colspan="5" style="color:#94a3b8;text-align:center;padding:16px;">Select a box first</td></tr>`;
 
     allTable.innerHTML="";
@@ -548,7 +550,7 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
     for(const boxId of Object.keys(data).sort())for(const[k,qty]of Object.entries(data[boxId])){const{sku,expiry}=splitKey(k);rows.push([boxId,sku,expiry,nameBySku.get(sku)||"",qty,k]);}
     rows.sort((a,b)=>(a[0]+a[1]+a[2]).localeCompare(b[0]+b[1]+b[2]));
     if(!rows.length){allTable.innerHTML=`<tr><td colspan="6" style="color:#94a3b8;text-align:center;padding:16px;">(empty)</td></tr>`;}
-    else for(const[boxId,sku,expiry,name,qty,k]of rows){const tr=document.createElement("tr");if(expiry&&isExpirySoon(expiry))tr.classList.add("expiry-soon");tr.innerHTML=`<td>${esc(boxId)}</td><td>${esc(sku)}</td><td>${esc(expiry)}</td><td style="max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(name)}</td><td><b>${qty}</b></td><td><button class="btn btn-danger btn-sm" onclick="deleteItem('${esc(boxId)}','${esc(k)}')">✕</button></td>`;allTable.appendChild(tr);}
+    else for(const[boxId,sku,expiry,name,qty,k]of rows){const tr=document.createElement("tr");if(expiry&&isExpirySoon(expiry))tr.classList.add("expiry-soon");tr.innerHTML=`<td>${esc(boxId)}</td><td>${esc(sku)}</td><td>${esc(showExp(expiry))}</td><td style="max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(name)}</td><td><b>${qty}</b></td><td><button class="btn btn-danger btn-sm" onclick="deleteItem('${esc(boxId)}','${esc(k)}')">✕</button></td>`;allTable.appendChild(tr);}
   }
 
   function buildRows(){
@@ -739,8 +741,8 @@ const PRELOADED_EXPIRY_REQUIRED = ["250.003", "250.006", "305.001", "305.002", "
   codeInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();handleAdd();}});
   qtyInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();handleAdd();}});
   if(expInput)expInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();handleAdd();}});
-  // Show the typed digits as DD/MM/YYYY when leaving the field
-  if(expInput)expInput.addEventListener("blur",()=>{const v=normalizeExpiry(expInput.value);if(v)expInput.value=v.split("-").reverse().join("/");});
+  // Show the typed digits as DD-MM-YYYY when leaving the field
+  if(expInput)expInput.addEventListener("blur",()=>{const v=normalizeExpiry(expInput.value);if(v)expInput.value=showExp(v);});
   undoBtn.addEventListener("click",undo);
   finishBoxBtn.addEventListener("click",finishBox);
   backBtn.addEventListener("click",()=>{currentBox=null;setMode("BOX");});
